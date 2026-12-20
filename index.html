@@ -1,16 +1,16 @@
 <!DOCTYPE html>
 <!--
-  قارئ الكتب الميسّر — الإصدار 1.1
-  النسخة المنشورة السابقة هي الإصدار 1.0، ونسخة الفهرسة التلقائية هذه هي الإصدار 1.1.
+  قارئ الكتب الميسّر — الإصدار 1.2
+  الإصدار 1.0: النشر الأول. 1.1: الفهرسة التلقائية. 1.2: حساسية الفهرسة وشريط أدوات ثابت.
   قاعدة الإصدار: كل تعديل على هذا الملف يرفع رقم الإصدار حتمًا حتى يعرف المستخدم نسخته؛
-  ميزة جديدة ترفع الرقم الثاني (1.1 ← 1.2)، وإصلاح خطأ يرفع رقمًا ثالثًا (1.1.1)،
-  ويُحدَّث الرقم في هذا التعليق وفي واجهة القارئ معًا في نفس التعديل.
+  ميزة جديدة ترفع الرقم الثاني (1.2 ← 1.3)، وإصلاح خطأ يرفع رقمًا ثالثًا (1.2.1)،
+  ويُحدَّث الرقم في هذا التعليق وفي عنوان الصفحة وواجهة القارئ معًا في نفس التعديل.
 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>قارئ الكتب الميسّر — EPUB وDOCX وTXT — الإصدار 1.1</title>
+<title>قارئ الكتب الميسّر — EPUB وDOCX وTXT — الإصدار 1.2</title>
 <style>
 :root{--bg:#fff;--fg:#111;--mut:#555;--acc:#0b5cad;--card:#f4f6f8;--line:#ccd4dc}
 @media(prefers-color-scheme:dark){:root{--bg:#121212;--fg:#f2f2f2;--mut:#bbb;--acc:#6db3f2;--card:#1e1e1e;--line:#444}}
@@ -40,18 +40,36 @@ input[type=search]{flex:1;min-width:180px;padding:10px;border-radius:10px;border
 #err{border:2px solid #b00020;border-radius:12px;padding:12px;margin-top:12px}
 #err h3{margin:.4em 0}
 #err ol,#err ul{margin:.3em 0;padding-inline-start:1.4em}
+fieldset{border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:10px 14px}
+legend{font-weight:bold;padding:0 6px}
+fieldset label{display:block;margin:6px 0;cursor:pointer}
+#stickyBar{position:sticky;top:0;z-index:50;background:var(--bg);border-bottom:2px solid var(--line);padding:8px 4px;margin:0 -4px}
+#book>*{scroll-margin-top:96px}
 </style>
 </head>
 <body>
 <header>
 <h1>قارئ الكتب الميسّر</h1>
-<p id="version"><strong>إصدار القارئ: 1.1</strong> — الفهرسة التلقائية للكتب غير المفهرسة.</p>
+<p id="version"><strong>إصدار القارئ: 1.2</strong> — حساسية الفهرسة التلقائية وشريط أدوات ثابت.</p>
 <p>افتح كتابًا بصيغة <strong>EPUB</strong> أو <strong>DOCX</strong> أو <strong>TXT</strong> واقرأه بعناوين وفهرس مرتبط، مناسب لقارئ الشاشة.</p>
 <p class="mut">المعالجة تتم على جهازك فقط داخل هذه الصفحة، والملف لا يغادر جهازك ولا يُرفع إلى أي خادم. تعمل الصفحة دون اتصال بالإنترنت.</p>
 </header>
 <main>
+<div id="stickyBar" role="toolbar" aria-label="أدوات ثابتة أثناء القراءة" hidden>
+<button type="button" id="addBmSticky">إضافة علامة مرجعية</button>
+<button type="button" id="addTocSticky" class="secondary">إضافة عنوان للفهرس من الموضع الحالي</button>
+</div>
 <section class="card" aria-labelledby="openH">
 <h2 id="openH">فتح كتاب</h2>
+<fieldset id="sensField">
+<legend>حساسية الفهرسة التلقائية</legend>
+<p class="mut">تتحكم في عدد العناوين التي يلتقطها القارئ من كتاب غير مفهرس. يُحفظ اختيارك افتراضيًا لكل الكتب.</p>
+<label><input type="radio" name="tocSens" value="brief"> فهرس مختصر — العناوين الكبيرة فقط</label>
+<label><input type="radio" name="tocSens" value="balanced"> متوازن — الافتراضي</label>
+<label><input type="radio" name="tocSens" value="detailed"> فهرس مفصّل — يلتقط عناوين أكثر</label>
+<button type="button" id="reindex" class="secondary" hidden>إعادة فهرسة الكتاب الحالي بالإعداد الجديد</button>
+<p id="sensInfo" role="status" aria-live="polite"></p>
+</fieldset>
 <label for="file">اختر ملف الكتاب من جهازك</label><br>
 <input id="file" type="file" accept=".epub,.docx,.txt,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
 <div id="progWrap" hidden>
@@ -301,11 +319,26 @@ async function parseEpub(buf,progress){
       if(docAnchors[tgt])toc.push({label:cleanText(lab.textContent),anchor:docAnchors[tgt]});
     }
   }
+  /* حساسية الفهرسة في EPUB: المختصر يقتصر على h1-h2 من العناوين المولّدة،
+     والمفصّل يرقّي فقرات بنمط عنوان إلى عناوين، والمتوازن كما في 1.1. */
+  var tocGeneratedMark=false;
+  if(tocSensitivity==="detailed"){
+    blocks.forEach(function(b){
+      if(b.type==="p"&&b.text){
+        var lvl=isHeadingByScore(b.text,{});
+        if(lvl){b.type="h"+lvl;tocGeneratedMark=true}
+      }
+    });
+  }
   var headingToc=[];
   blocks.forEach(function(b,idx){
-    if(/^h[1-6]$/.test(b.type))headingToc.push({label:b.text,anchor:b.anchor||("b"+idx),level:parseInt(b.type[1],10),order:idx});
+    if(/^h[1-6]$/.test(b.type)){
+      var lv=parseInt(b.type[1],10);
+      if(tocSensitivity==="brief"&&lv>2)return;
+      headingToc.push({label:b.text,anchor:b.anchor||("b"+idx),level:lv,order:idx});
+    }
   });
-  var tocGenerated=false;
+  var tocGenerated=tocGeneratedMark;
   if(headingToc.length&&toc.length<headingToc.length){
     var seen={},orderOf={};
     blocks.forEach(function(b,idx){if(b.anchor&&orderOf[b.anchor]===undefined)orderOf[b.anchor]=idx});
@@ -320,6 +353,22 @@ async function parseEpub(buf,progress){
   return {title:title,blocks:blocks,toc:toc,tocGenerated:tocGenerated};
 }
 
+
+/* حساسية الفهرسة التلقائية: عتبة نقاط اكتشاف العناوين.
+   مختصر يلتقط الكبيرة فقط، متوازن هو سلوك 1.1، مفصّل يلتقط أكثر.
+   يُحفظ اختيار المستخدم افتراضيًا لكل الكتب. */
+var SENSITIVITIES={brief:{threshold:65,label:"فهرس مختصر"},balanced:{threshold:40,label:"متوازن"},detailed:{threshold:20,label:"فهرس مفصّل"}};
+var tocSensitivity=(function(){try{var v=localStorage.getItem("reader-toc-sensitivity");return SENSITIVITIES[v]?v:"balanced"}catch(e){return "balanced"}})();
+function setTocSensitivity(v,announce){
+  if(!SENSITIVITIES[v])v="balanced";
+  tocSensitivity=v;
+  try{localStorage.setItem("reader-toc-sensitivity",v)}catch(e){}
+  var radios=document.querySelectorAll('input[name="tocSens"]');
+  radios.forEach(function(r){r.checked=(r.value===v)});
+  if(announce&&$("sensInfo"))$("sensInfo").textContent="حُفظ إعداد حساسية الفهرسة: "+SENSITIVITIES[v].label+"، وسيُطبّق على كل كتاب تفتحه. لإعادة فهرسة الكتاب الحالي اضغط زر إعادة الفهرسة.";
+  return v;
+}
+function sensThreshold(sens){return (SENSITIVITIES[sens||tocSensitivity]||SENSITIVITIES.balanced).threshold}
 
 /* اكتشاف العناوين بالنمط: كلمات مفتاحية وترقيم عربي وهندي وروماني وحروف */
 var KEYWORD_LEVELS={"الكتاب":1,"الباب":1,"القسم":1,"الجزء":1,"الوحدة":1,"الفصل":2,"الدرس":2,"المبحث":3,"المطلب":4,"المقدمة":1,"التمهيد":1,"تمهيد":1,"الخاتمة":1};
@@ -336,6 +385,44 @@ function headingPatternLevel(t){
   return 0;
 }
 function endsSentence(t){return /[.،؛:؟!…]$/.test(t)}
+/* نقاط احتمال أن تكون الفقرة عنوانًا، ومستواها. features اختيارية:
+   boldRatio وsizeDelta (DOCX)، prevBlank وnextBlank وmarkdown (TXT). */
+function headingScore(t,features){
+  t=cleanText(t);features=features||{};
+  if(!t)return {score:0,level:0};
+  var maxLen=tocSensitivity==="detailed"?120:(tocSensitivity==="brief"?70:95);
+  if(t.length>maxLen)return {score:0,level:0};
+  var score=0,level=0,pat=headingPatternLevel(t);
+  if(features.markdown){score+=80;level=features.markdown}
+  else if(pat){
+    level=pat;
+    var kw=/^(الكتاب|الباب|القسم|الجزء|الوحدة|الفصل|الدرس|المبحث|المطلب|المقدمة|التمهيد|تمهيد|الخاتمة)(?=[\s:]|$)/.test(t);
+    if(kw)score+=(pat===1?75:(pat===2?60:(pat===3?45:35)));
+    else if(/^[\d٠-٩]+(?:[.\-][\d٠-٩]+)+/.test(t))score+=35;
+    else if(/^[أ-ي][\.\)]\s/.test(t)||/^\([\d٠-٩أ-ي]+\)\s/.test(t))score+=30;
+    else score+=30;
+  }
+  if(t.length<=50)score+=10;
+  if(t.length<=30)score+=5;
+  if(/:$/.test(t))score+=20;
+  else if(endsSentence(t))score-=25;
+  var br=features.boldRatio||0;
+  if(br>=0.8)score+=25;else if(br>=0.5)score+=15;
+  var sd=features.sizeDelta||0;
+  if(sd>=12)score+=40;else if(sd>=8)score+=30;else if(sd>=4)score+=20;else if(sd>=2)score+=10;
+  if(!pat&&!features.markdown){
+    if(features.prevBlank&&features.nextBlank)score+=30;
+    else if(features.prevBlank)score+=10;
+  }
+  if(!level){
+    if(sd>=12)level=1;else if(sd>=8)level=2;else level=3;
+  }
+  return {score:score,level:level};
+}
+function isHeadingByScore(t,features,sens){
+  var r=headingScore(t,features);
+  return r.score>=sensThreshold(sens)?r.level:0;
+}
 
 /* استخراج DOCX */
 function parseDocx(buf){
@@ -402,13 +489,8 @@ function parseDocx(buf){
     if(!entries[c].table){
       var t=entries[c].text,lvl=entries[c].lvl;
       if(!lvl){
-        var pat=headingPatternLevel(t);
-        if(pat&&t.length<=90){lvl=pat;tocGenerated=true}
-        else if(t.length<=70&&entries[c].sz>=baseSz+4&&(entries[c].boldRatio>=0.5||entries[c].sz>=baseSz+8)){
-          lvl=entries[c].sz>=baseSz+12?1:(entries[c].sz>=baseSz+8?2:3);tocGenerated=true;
-        }else if(t.length<=60&&entries[c].boldRatio>=0.8&&entries[c].sz>=baseSz+2&&!endsSentence(t)){
-          lvl=3;tocGenerated=true;
-        }
+        lvl=isHeadingByScore(t,{boldRatio:entries[c].boldRatio,sizeDelta:entries[c].sz-baseSz});
+        if(lvl)tocGenerated=true;
       }
       if(lvl)blocks.push({type:"h"+lvl,text:t});
       else if(entries[c].num)blocks.push({type:"li",text:t});
@@ -430,7 +512,13 @@ function parseDocx(buf){
   if(!blocks.length)throw new Error("لم أجد نصًا في ملف DOCX؛ قد يكون فارغًا أو محتواه صورًا فقط.");
   var titleBlock=blocks.filter(function(b){return b.type==="h1"})[0];
   var toc=[];
-  blocks.forEach(function(b,idx){if(/^h[1-6]$/.test(b.type))toc.push({label:b.text,anchor:"b"+idx,level:parseInt(b.type[1],10)})});
+  blocks.forEach(function(b,idx){
+    if(/^h[1-6]$/.test(b.type)){
+      var lv=parseInt(b.type[1],10);
+      if(tocSensitivity==="brief"&&lv>2)return;
+      toc.push({label:b.text,anchor:"b"+idx,level:lv});
+    }
+  });
   return {title:titleBlock?titleBlock.text:"",blocks:blocks,toc:toc,tocGenerated:tocGenerated};
 }
 
@@ -446,15 +534,10 @@ function parseTxt(buf){
   function flush(){if(para.length){blocks.push({type:"p",text:cleanText(para.join(" "))});para=[]}}
   function headingLevelOf(line,idx){
     var t=line.trim();
-    if(!t||t.length>90)return 0;
+    if(!t)return 0;
     var md=/^(#{1,6})\s+/.exec(t);
-    if(md)return md[1].length;
-    var pat=headingPatternLevel(t);
-    if(pat)return pat;
     var prevBlank=idx===0||!lines[idx-1].trim(),nextBlank=idx>=lines.length-1||!lines[idx+1].trim();
-    if(prevBlank&&nextBlank&&t.length<=50&&!endsSentence(t))return 3;
-    if(prevBlank&&t.length<=45&&/:$/.test(t))return 3;
-    return 0;
+    return isHeadingByScore(t.replace(/^#{1,6}\s+/,""),{markdown:md?md[1].length:0,prevBlank:prevBlank,nextBlank:nextBlank});
   }
   for(var i=0;i<lines.length;i++){
     var line=lines[i];
@@ -466,7 +549,13 @@ function parseTxt(buf){
   flush();
   if(!blocks.length)throw new Error("الملف النصي فارغ أو لا يحتوي نصًا قابلًا للقراءة.");
   var toc=[];
-  blocks.forEach(function(b,idx){if(/^h[1-6]$/.test(b.type))toc.push({label:b.text,anchor:"b"+idx,level:parseInt(b.type[1],10)})});
+  blocks.forEach(function(b,idx){
+    if(/^h[1-6]$/.test(b.type)){
+      var lv=parseInt(b.type[1],10);
+      if(tocSensitivity==="brief"&&lv>2)return;
+      toc.push({label:b.text,anchor:"b"+idx,level:lv});
+    }
+  });
   return {title:"",blocks:blocks,toc:toc,tocGenerated:toc.length>0};
 }
 
@@ -583,7 +672,7 @@ function fingerprint(buf,size){
   return size+"-"+(h>>>0).toString(36);
 }
 /* العرض والمزايا */
-var currentKey="",currentFingerprint="",currentHeadingId="",currentBlockId="",currentResult=null,currentToc=[],generatedToc=[],fontScale=parseFloat(store("reader-font")||"1")||1;
+var currentKey="",currentFingerprint="",currentHeadingId="",currentBlockId="",currentResult=null,currentToc=[],generatedToc=[],currentBuffer=null,currentExt="",fontScale=parseFloat(store("reader-font")||"1")||1;
 function setProgress(pct,msg){
   $("progWrap").hidden=false;$("prog").value=pct;$("progText").textContent=msg+" "+pct+"٪";
 }
@@ -631,7 +720,7 @@ function render(result){
   $("tocInfo").textContent=result.tocGenerated&&generatedToc.length?
     "وُلّد فهرس تلقائي لهذا الكتاب فيه "+generatedToc.length+" عنوانًا. يمكنك حذف أي عنوان خاطئ أو إضافة عنوان من موضعك الحالي، ويُحفظ تعديلك لهذا الكتاب.":
     (currentToc.length?"فهرس الكتاب فيه "+currentToc.length+" عنوانًا.":"");
-  $("tools").hidden=false;
+  $("tools").hidden=false;$("stickyBar").hidden=false;$("reindex").hidden=!currentBuffer;
   applyFont();renderBookmarks();observeHeadings();
   $("resume").hidden=!store(currentKey+":pos");
   $("status").textContent="تم فتح الكتاب"+(result.title?": "+result.title:"")+". عدد العناوين: "+headingCount+"، وعدد فقرات المحتوى: "+result.blocks.length+"."+
@@ -720,17 +809,21 @@ function renderBookmarks(){
     li.appendChild(go);li.appendChild(del);ul.appendChild(li);
   });
 }
-$("addBm").addEventListener("click",function(){
-  var el=currentHeadingId&&document.getElementById(currentHeadingId);
-  if(!el){$("status").textContent="مرّر إلى عنوان أولًا ثم أضف العلامة.";return}
+function addBookmarkHere(){
+  var id=currentBlockId||currentHeadingId;
+  var el=id&&document.getElementById(id);
+  if(!el){$("status").textContent="مرّر إلى الموضع الذي تريد وضع العلامة عنده أولًا.";return}
+  var label=cleanText(el.textContent).slice(0,80)||"علامة مرجعية";
   var bms=getBookmarks();
-  if(!bms.some(function(b){return b.id===el.id}))bms.push({id:el.id,label:el.textContent});
+  if(!bms.some(function(b){return b.id===el.id}))bms.push({id:el.id,label:label});
   store(currentKey+":bm",JSON.stringify(bms));renderBookmarks();
-  $("status").textContent="أُضيفت علامة مرجعية عند: "+el.textContent;
-});
+  $("status").textContent="أُضيفت علامة مرجعية عند: "+label;
+}
+$("addBm").addEventListener("click",addBookmarkHere);
+$("addBmSticky").addEventListener("click",addBookmarkHere);
 $("resume").addEventListener("click",function(){var p=store(currentKey+":pos");if(p)jumpTo(p)});
 $("regenToc").addEventListener("click",regenerateToc);
-$("addToc").addEventListener("click",function(){
+function addTocFromCurrent(){
   var id=currentBlockId||currentHeadingId;
   var el=id&&document.getElementById(id);
   if(!el){$("status").textContent="مرّر إلى الموضع الذي تريد إضافته عنوانًا في الفهرس أولًا.";return}
@@ -742,7 +835,31 @@ $("addToc").addEventListener("click",function(){
   }
   var lvl=/^H([1-6])$/.test(el.tagName)?parseInt(el.tagName[1],10):2;
   if(!addTocHeading(label,id,lvl))$("status").textContent="هذا العنوان موجود في الفهرس أصلًا أو فارغ.";
+}
+$("addToc").addEventListener("click",addTocFromCurrent);
+$("addTocSticky").addEventListener("click",addTocFromCurrent);
+async function reindexCurrent(){
+  if(!currentBuffer||!currentExt){$("status").textContent="افتح كتابًا أولًا ثم أعد فهرسته.";return}
+  var keepId=currentBlockId||currentHeadingId;
+  try{
+    var result;
+    if(currentExt==="epub")result=await parseEpub(currentBuffer,null);
+    else if(currentExt==="docx")result=parseDocx(currentBuffer);
+    else result=parseTxt(currentBuffer);
+    try{localStorage.removeItem(tocStoreKey())}catch(e){}
+    render(result);
+    var msg="أُعيدت فهرسة الكتاب الحالي بإعداد «"+SENSITIVITIES[tocSensitivity].label+"» وصار الفهرس فيه "+currentToc.length+" عنوانًا.";
+    $("tocInfo").textContent=msg;$("status").textContent=msg;
+    if(keepId){var el=document.getElementById(keepId);if(el)el.scrollIntoView({block:"start"})}
+  }catch(e){
+    $("status").textContent="تعذّرت إعادة الفهرسة. السبب: "+errMsg(e);
+  }
+}
+$("reindex").addEventListener("click",reindexCurrent);
+document.querySelectorAll('input[name="tocSens"]').forEach(function(r){
+  r.addEventListener("change",function(){if(r.checked)setTocSensitivity(r.value,true)});
 });
+setTocSensitivity(tocSensitivity,false);
 $("fontUp").addEventListener("click",function(){fontScale=Math.min(2.2,fontScale+0.15);applyFont()});
 $("fontDown").addEventListener("click",function(){fontScale=Math.max(0.7,fontScale-0.15);applyFont()});
 $("searchForm").addEventListener("submit",function(ev){
@@ -770,6 +887,7 @@ $("file").addEventListener("change",async function(){
     var buf=await readFileRobust(f,setProgress);
     setProgress(15,"جارٍ فحص الصيغة…");await yieldUI();
     var ext=(f.name.split(".").pop()||"").toLowerCase(),result;
+    currentBuffer=buf;currentExt=ext;
     currentKey="reader:"+f.name+":"+f.size;
     currentFingerprint=fingerprint(buf,f.size);
     if(ext==="epub")result=await parseEpub(buf,setProgress);
@@ -788,7 +906,7 @@ $("file").addEventListener("change",async function(){
   }
 });
 applyFont();
-window.__reader={inflate:inflate,Zip:Zip,parseEpub:parseEpub,parseDocx:parseDocx,parseTxt:parseTxt,render:render,readFileRobust:readFileRobust,headingPatternLevel:headingPatternLevel,addTocHeading:addTocHeading,deleteTocItem:deleteTocItem,regenerateToc:regenerateToc,getToc:function(){return currentToc},setBookKey:function(k,fp){currentKey=k;currentFingerprint=fp||""},version:"1.1"};
+window.__reader={inflate:inflate,Zip:Zip,parseEpub:parseEpub,parseDocx:parseDocx,parseTxt:parseTxt,render:render,readFileRobust:readFileRobust,headingPatternLevel:headingPatternLevel,headingScore:headingScore,isHeadingByScore:isHeadingByScore,setTocSensitivity:setTocSensitivity,getTocSensitivity:function(){return tocSensitivity},reindexCurrent:reindexCurrent,addBookmarkHere:addBookmarkHere,addTocFromCurrent:addTocFromCurrent,setCurrentBuffer:function(buf,ext){currentBuffer=buf;currentExt=ext},addTocHeading:addTocHeading,deleteTocItem:deleteTocItem,regenerateToc:regenerateToc,getToc:function(){return currentToc},setBookKey:function(k,fp){currentKey=k;currentFingerprint=fp||""},version:"1.2"};
 </script>
 </body>
 </html>
