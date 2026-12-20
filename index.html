@@ -1,9 +1,16 @@
 <!DOCTYPE html>
+<!--
+  قارئ الكتب الميسّر — الإصدار 1.1
+  النسخة المنشورة السابقة هي الإصدار 1.0، ونسخة الفهرسة التلقائية هذه هي الإصدار 1.1.
+  قاعدة الإصدار: كل تعديل على هذا الملف يرفع رقم الإصدار حتمًا حتى يعرف المستخدم نسخته؛
+  ميزة جديدة ترفع الرقم الثاني (1.1 ← 1.2)، وإصلاح خطأ يرفع رقمًا ثالثًا (1.1.1)،
+  ويُحدَّث الرقم في هذا التعليق وفي واجهة القارئ معًا في نفس التعديل.
+-->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>قارئ الكتب الميسّر — EPUB وDOCX وTXT</title>
+<title>قارئ الكتب الميسّر — EPUB وDOCX وTXT — الإصدار 1.1</title>
 <style>
 :root{--bg:#fff;--fg:#111;--mut:#555;--acc:#0b5cad;--card:#f4f6f8;--line:#ccd4dc}
 @media(prefers-color-scheme:dark){:root{--bg:#121212;--fg:#f2f2f2;--mut:#bbb;--acc:#6db3f2;--card:#1e1e1e;--line:#444}}
@@ -38,6 +45,7 @@ input[type=search]{flex:1;min-width:180px;padding:10px;border-radius:10px;border
 <body>
 <header>
 <h1>قارئ الكتب الميسّر</h1>
+<p id="version"><strong>إصدار القارئ: 1.1</strong> — الفهرسة التلقائية للكتب غير المفهرسة.</p>
 <p>افتح كتابًا بصيغة <strong>EPUB</strong> أو <strong>DOCX</strong> أو <strong>TXT</strong> واقرأه بعناوين وفهرس مرتبط، مناسب لقارئ الشاشة.</p>
 <p class="mut">المعالجة تتم على جهازك فقط داخل هذه الصفحة، والملف لا يغادر جهازك ولا يُرفع إلى أي خادم. تعمل الصفحة دون اتصال بالإنترنت.</p>
 </header>
@@ -60,6 +68,8 @@ input[type=search]{flex:1;min-width:180px;padding:10px;border-radius:10px;border
 <button type="button" id="fontDown" class="secondary">تصغير الخط</button>
 <button type="button" id="addBm">إضافة علامة مرجعية هنا</button>
 <button type="button" id="resume" class="secondary" hidden>العودة لآخر موضع</button>
+<button type="button" id="addToc" class="secondary">إضافة عنوان للفهرس من الموضع الحالي</button>
+<button type="button" id="regenToc" class="secondary">إعادة توليد الفهرس</button>
 </div>
 <form id="searchForm" class="row" role="search">
 <label for="q">بحث داخل الكتاب</label>
@@ -73,6 +83,7 @@ input[type=search]{flex:1;min-width:180px;padding:10px;border-radius:10px;border
 </section>
 <nav class="card" id="tocWrap" hidden aria-labelledby="tocH">
 <h2 id="tocH">فهرس الكتاب</h2>
+<p id="tocInfo" role="status" aria-live="polite"></p>
 <ol id="toc"></ol>
 </nav>
 <article id="book" aria-label="نص الكتاب"></article>
@@ -290,8 +301,41 @@ async function parseEpub(buf,progress){
       if(docAnchors[tgt])toc.push({label:cleanText(lab.textContent),anchor:docAnchors[tgt]});
     }
   }
-  return {title:title,blocks:blocks,toc:toc};
+  var headingToc=[];
+  blocks.forEach(function(b,idx){
+    if(/^h[1-6]$/.test(b.type))headingToc.push({label:b.text,anchor:b.anchor||("b"+idx),level:parseInt(b.type[1],10),order:idx});
+  });
+  var tocGenerated=false;
+  if(headingToc.length&&toc.length<headingToc.length){
+    var seen={},orderOf={};
+    blocks.forEach(function(b,idx){if(b.anchor&&orderOf[b.anchor]===undefined)orderOf[b.anchor]=idx});
+    toc.forEach(function(item){seen[item.anchor+"|"+item.label]=1;item.order=orderOf[item.anchor]!==undefined?orderOf[item.anchor]:0});
+    headingToc.forEach(function(item){
+      if(!seen[item.anchor+"|"+item.label]){toc.push(item);tocGenerated=true}
+    });
+    toc.sort(function(a,b){return (a.order||0)-(b.order||0)});
+  }
+  if(!toc.length&&headingToc.length){toc=headingToc;tocGenerated=true}
+  toc.forEach(function(item){delete item.order});
+  return {title:title,blocks:blocks,toc:toc,tocGenerated:tocGenerated};
 }
+
+
+/* اكتشاف العناوين بالنمط: كلمات مفتاحية وترقيم عربي وهندي وروماني وحروف */
+var KEYWORD_LEVELS={"الكتاب":1,"الباب":1,"القسم":1,"الجزء":1,"الوحدة":1,"الفصل":2,"الدرس":2,"المبحث":3,"المطلب":4,"المقدمة":1,"التمهيد":1,"تمهيد":1,"الخاتمة":1};
+function headingPatternLevel(t){
+  t=cleanText(t); if(!t||t.length>100)return 0;
+  var kw=/^(الكتاب|الباب|القسم|الجزء|الوحدة|الفصل|الدرس|المبحث|المطلب|المقدمة|التمهيد|تمهيد|الخاتمة)(?=[:\s]|$)/.exec(t);
+  if(kw)return KEYWORD_LEVELS[kw[1]]||2;
+  var deep=/^[\d٠-٩]+(?:[.\-][\d٠-٩]+)+[\.\)]?\s+\S/.exec(t);
+  if(deep)return Math.min(6,2+(deep[0].match(/[.\-]/g)||[]).length);
+  if(/^[\d٠-٩]{1,3}[\.\)\-]\s+\S/.test(t))return 2;
+  if(/^[IVXLCDM]{1,6}[\.\)\-]\s+\S/.test(t))return 2;
+  if(/^[أ-ي][\.\)]\s+\S/.test(t))return 3;
+  if(/^\([\d٠-٩أ-ي]+\)\s+\S/.test(t))return 3;
+  return 0;
+}
+function endsSentence(t){return /[.،؛:؟!…]$/.test(t)}
 
 /* استخراج DOCX */
 function parseDocx(buf){
@@ -323,14 +367,51 @@ function parseDocx(buf){
     if(/^title$/i.test(name)||/^title$/i.test(id))return 1;
     return 0;
   }
-  var blocks=[];
-  for(var c=0;c<body.childNodes.length;c++){
-    var node=body.childNodes[c];if(node.nodeType!==1)continue;
-    if(node.localName==="p"){
-      var t=paraText(node);if(!t)continue;
-      var lvl=headingLevel(node);
+  function paraProps(p){
+    var maxSz=0,boldChars=0,totalChars=0,runs=p.getElementsByTagName("w:r");
+    for(var i=0;i<runs.length;i++){
+      var rPr=runs[i].getElementsByTagName("w:rPr")[0],sz=0,bold=false;
+      if(rPr){
+        var szEl=rPr.getElementsByTagName("w:sz")[0];
+        if(szEl)sz=parseInt(szEl.getAttribute("w:val")||"0",10)||0;
+        var bEl=rPr.getElementsByTagName("w:b")[0];
+        if(bEl&&!/^(0|false|off)$/i.test(bEl.getAttribute("w:val")||"true"))bold=true;
+      }
+      var len=0,ts=runs[i].getElementsByTagName("w:t");
+      for(var j=0;j<ts.length;j++)len+=ts[j].textContent.length;
+      if(sz>maxSz)maxSz=sz;
+      totalChars+=len;if(bold)boldChars+=len;
+    }
+    return {sz:maxSz,boldRatio:totalChars?boldChars/totalChars:0};
+  }
+  var entries=[],sizes=[];
+  for(var c0=0;c0<body.childNodes.length;c0++){
+    var n0=body.childNodes[c0];if(n0.nodeType!==1)continue;
+    if(n0.localName==="p"){
+      var t0=paraText(n0);if(!t0)continue;
+      var pr=paraProps(n0);
+      entries.push({node:n0,text:t0,lvl:headingLevel(n0),sz:pr.sz,boldRatio:pr.boldRatio,num:!!n0.getElementsByTagName("w:numPr").length});
+      if(pr.sz)sizes.push(pr.sz);
+    }else if(n0.localName==="tbl")entries.push({node:n0,table:true});
+  }
+  sizes.sort(function(a,b){return a-b});
+  var baseSz=sizes.length?sizes[Math.floor(sizes.length/2)]:24;
+  var blocks=[],tocGenerated=false;
+  for(var c=0;c<entries.length;c++){
+    var node=entries[c].node;
+    if(!entries[c].table){
+      var t=entries[c].text,lvl=entries[c].lvl;
+      if(!lvl){
+        var pat=headingPatternLevel(t);
+        if(pat&&t.length<=90){lvl=pat;tocGenerated=true}
+        else if(t.length<=70&&entries[c].sz>=baseSz+4&&(entries[c].boldRatio>=0.5||entries[c].sz>=baseSz+8)){
+          lvl=entries[c].sz>=baseSz+12?1:(entries[c].sz>=baseSz+8?2:3);tocGenerated=true;
+        }else if(t.length<=60&&entries[c].boldRatio>=0.8&&entries[c].sz>=baseSz+2&&!endsSentence(t)){
+          lvl=3;tocGenerated=true;
+        }
+      }
       if(lvl)blocks.push({type:"h"+lvl,text:t});
-      else if(node.getElementsByTagName("w:numPr").length)blocks.push({type:"li",text:t});
+      else if(entries[c].num)blocks.push({type:"li",text:t});
       else blocks.push({type:"p",text:t});
     }else if(node.localName==="tbl"){
       var rows=[],trs=node.getElementsByTagName("w:tr");
@@ -348,7 +429,9 @@ function parseDocx(buf){
   }
   if(!blocks.length)throw new Error("لم أجد نصًا في ملف DOCX؛ قد يكون فارغًا أو محتواه صورًا فقط.");
   var titleBlock=blocks.filter(function(b){return b.type==="h1"})[0];
-  return {title:titleBlock?titleBlock.text:"",blocks:blocks,toc:[]};
+  var toc=[];
+  blocks.forEach(function(b,idx){if(/^h[1-6]$/.test(b.type))toc.push({label:b.text,anchor:"b"+idx,level:parseInt(b.type[1],10)})});
+  return {title:titleBlock?titleBlock.text:"",blocks:blocks,toc:toc,tocGenerated:tocGenerated};
 }
 
 /* استخراج TXT */
@@ -361,25 +444,30 @@ function parseTxt(buf){
   text=text.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n");
   var lines=text.split("\n"),blocks=[],para=[];
   function flush(){if(para.length){blocks.push({type:"p",text:cleanText(para.join(" "))});para=[]}}
-  function isHeading(line,idx){
+  function headingLevelOf(line,idx){
     var t=line.trim();
-    if(!t||t.length>70)return false;
-    if(/^(الفصل|الباب|الوحدة|الدرس|المبحث|المطلب|المقدمة|الخاتمة|تمهيد)\b/.test(t))return true;
-    if(/^#{1,6}\s+/.test(t))return true;
-    if(/^[\d٠-٩]+[\.\)\-]\s+\S/.test(t)&&t.length<=60)return true;
+    if(!t||t.length>90)return 0;
+    var md=/^(#{1,6})\s+/.exec(t);
+    if(md)return md[1].length;
+    var pat=headingPatternLevel(t);
+    if(pat)return pat;
     var prevBlank=idx===0||!lines[idx-1].trim(),nextBlank=idx>=lines.length-1||!lines[idx+1].trim();
-    if(prevBlank&&nextBlank&&t.length<=50&&!/[.،؛:؟!]$/.test(t))return true;
-    return false;
+    if(prevBlank&&nextBlank&&t.length<=50&&!endsSentence(t))return 3;
+    if(prevBlank&&t.length<=45&&/:$/.test(t))return 3;
+    return 0;
   }
   for(var i=0;i<lines.length;i++){
     var line=lines[i];
     if(!line.trim()){flush();continue}
-    if(isHeading(line,i)){flush();blocks.push({type:"h2",text:cleanText(line.replace(/^#{1,6}\s+/,""))});continue}
+    var hl=headingLevelOf(line,i);
+    if(hl){flush();blocks.push({type:"h"+hl,text:cleanText(line.replace(/^#{1,6}\s+/,""))});continue}
     para.push(line.trim());
   }
   flush();
   if(!blocks.length)throw new Error("الملف النصي فارغ أو لا يحتوي نصًا قابلًا للقراءة.");
-  return {title:"",blocks:blocks,toc:[]};
+  var toc=[];
+  blocks.forEach(function(b,idx){if(/^h[1-6]$/.test(b.type))toc.push({label:b.text,anchor:"b"+idx,level:parseInt(b.type[1],10)})});
+  return {title:"",blocks:blocks,toc:toc,tocGenerated:toc.length>0};
 }
 
 
@@ -489,8 +577,13 @@ function showReadGuidance(errEl,attempts){
   errEl.appendChild(ol);
 }
 
+function fingerprint(buf,size){
+  var d=new Uint8Array(buf),h=2166136261,i,step=Math.max(1,Math.floor(d.length/4096));
+  for(i=0;i<d.length;i+=step){h^=d[i];h=Math.imul(h,16777619)}
+  return size+"-"+(h>>>0).toString(36);
+}
 /* العرض والمزايا */
-var currentKey="",currentHeadingId="",fontScale=parseFloat(store("reader-font")||"1")||1;
+var currentKey="",currentFingerprint="",currentHeadingId="",currentBlockId="",currentResult=null,currentToc=[],generatedToc=[],fontScale=parseFloat(store("reader-font")||"1")||1;
 function setProgress(pct,msg){
   $("progWrap").hidden=false;$("prog").value=pct;$("progText").textContent=msg+" "+pct+"٪";
 }
@@ -528,20 +621,70 @@ function render(result){
     frag.appendChild(el);
   });
   book.appendChild(frag);
-  var toc=result.toc&&result.toc.length?result.toc:tocFromHeadings;
+  currentResult=result;
+  generatedToc=(result.toc&&result.toc.length?result.toc:tocFromHeadings).map(function(x){return {label:x.label,anchor:x.anchor,level:x.level||1}});
+  var saved=null;
+  try{saved=JSON.parse(store(tocStoreKey())||"null")}catch(e){}
+  currentToc=(saved&&saved.length?saved:generatedToc).map(function(x){return {label:x.label,anchor:x.anchor,level:x.level||1}});
+  renderToc();
+  $("tocWrap").hidden=!currentToc.length;
+  $("tocInfo").textContent=result.tocGenerated&&generatedToc.length?
+    "وُلّد فهرس تلقائي لهذا الكتاب فيه "+generatedToc.length+" عنوانًا. يمكنك حذف أي عنوان خاطئ أو إضافة عنوان من موضعك الحالي، ويُحفظ تعديلك لهذا الكتاب.":
+    (currentToc.length?"فهرس الكتاب فيه "+currentToc.length+" عنوانًا.":"");
+  $("tools").hidden=false;
+  applyFont();renderBookmarks();observeHeadings();
+  $("resume").hidden=!store(currentKey+":pos");
+  $("status").textContent="تم فتح الكتاب"+(result.title?": "+result.title:"")+". عدد العناوين: "+headingCount+"، وعدد فقرات المحتوى: "+result.blocks.length+"."+
+    (result.tocGenerated&&generatedToc.length?" وُلّد فهرس تلقائي فيه "+generatedToc.length+" عنوانًا.":"");
+}
+
+function tocStoreKey(){return currentKey+":toc:"+(currentFingerprint||"nofp")}
+function saveToc(){store(tocStoreKey(),JSON.stringify(currentToc))}
+function anchorOrder(anchor){
+  if(!currentResult)return 0;
+  for(var i=0;i<currentResult.blocks.length;i++){
+    var b=currentResult.blocks[i];
+    if((b.anchor||("b"+i))===anchor)return i;
+  }
+  var m=/^b(\d+)$/.exec(anchor||"");return m?parseInt(m[1],10):0;
+}
+function renderToc(){
   var tocEl=$("toc");tocEl.innerHTML="";
-  toc.forEach(function(item){
+  currentToc.forEach(function(item,i){
     var li=document.createElement("li"),a=document.createElement("a");
     a.href="#"+item.anchor;a.textContent=item.label;
     if(item.level&&item.level>1)li.style.marginInlineStart=((item.level-1)*18)+"px";
     a.addEventListener("click",function(ev){ev.preventDefault();jumpTo(item.anchor)});
-    li.appendChild(a);tocEl.appendChild(li);
+    var del=document.createElement("button");del.type="button";del.className="secondary";
+    del.textContent="حذف من الفهرس";
+    del.setAttribute("aria-label","حذف من الفهرس: "+item.label);
+    del.addEventListener("click",function(){deleteTocItem(i)});
+    li.appendChild(a);li.appendChild(document.createTextNode(" "));li.appendChild(del);
+    tocEl.appendChild(li);
   });
-  $("tocWrap").hidden=!toc.length;
-  $("tools").hidden=false;
-  applyFont();renderBookmarks();observeHeadings();
-  $("resume").hidden=!store(currentKey+":pos");
-  $("status").textContent="تم فتح الكتاب"+(result.title?": "+result.title:"")+". عدد العناوين: "+headingCount+"، وعدد فقرات المحتوى: "+result.blocks.length+".";
+  $("tocWrap").hidden=!currentToc.length;
+}
+function deleteTocItem(i){
+  if(i<0||i>=currentToc.length)return;
+  var removed=currentToc.splice(i,1)[0];
+  saveToc();renderToc();
+  $("status").textContent="حُذف من الفهرس: "+removed.label+". بقي "+currentToc.length+" عنوانًا، وحُفظ التعديل لهذا الكتاب.";
+}
+function addTocHeading(label,anchor,level){
+  label=cleanText(label);if(!label||!anchor)return false;
+  if(currentToc.some(function(x){return x.anchor===anchor&&x.label===label}))return false;
+  currentToc.push({label:label,anchor:anchor,level:level||2});
+  currentToc.sort(function(a,b){return anchorOrder(a.anchor)-anchorOrder(b.anchor)});
+  saveToc();renderToc();
+  $("status").textContent="أُضيف إلى الفهرس: "+label+". صار فيه "+currentToc.length+" عنوانًا، وحُفظ التعديل لهذا الكتاب.";
+  return true;
+}
+function regenerateToc(){
+  try{localStorage.removeItem(tocStoreKey())}catch(e){}
+  currentToc=generatedToc.map(function(x){return {label:x.label,anchor:x.anchor,level:x.level||1}});
+  renderToc();
+  $("tocInfo").textContent="أُعيد توليد الفهرس تلقائيًا وفيه "+currentToc.length+" عنوانًا.";
+  $("status").textContent="أُعيد توليد الفهرس تلقائيًا وفيه "+currentToc.length+" عنوانًا.";
 }
 function jumpTo(id){
   var el=document.getElementById(id);if(!el)return;
@@ -555,9 +698,10 @@ function observeHeadings(){
   if(observer)observer.disconnect();
   if(!("IntersectionObserver" in window))return;
   observer=new IntersectionObserver(function(entries){
-    entries.forEach(function(en){if(en.isIntersecting){currentHeadingId=en.target.id;savePos()}});
+    entries.forEach(function(en){if(en.isIntersecting){currentBlockId=en.target.id;if(en.target.dataset.heading){currentHeadingId=en.target.id;savePos()}}});
   },{rootMargin:"0px 0px -70% 0px"});
   document.querySelectorAll("#book [data-heading]").forEach(function(h){observer.observe(h)});
+  document.querySelectorAll("#book > *").forEach(function(el){if(el.id)observer.observe(el)});
 }
 function getBookmarks(){try{return JSON.parse(store(currentKey+":bm")||"[]")}catch(e){return[]}}
 function renderBookmarks(){
@@ -585,6 +729,20 @@ $("addBm").addEventListener("click",function(){
   $("status").textContent="أُضيفت علامة مرجعية عند: "+el.textContent;
 });
 $("resume").addEventListener("click",function(){var p=store(currentKey+":pos");if(p)jumpTo(p)});
+$("regenToc").addEventListener("click",regenerateToc);
+$("addToc").addEventListener("click",function(){
+  var id=currentBlockId||currentHeadingId;
+  var el=id&&document.getElementById(id);
+  if(!el){$("status").textContent="مرّر إلى الموضع الذي تريد إضافته عنوانًا في الفهرس أولًا.";return}
+  var def=cleanText(el.textContent).slice(0,80);
+  var label=def;
+  if(typeof prompt==="function"){
+    label=prompt("عنوان الفهرس لهذا الموضع:",def);
+    if(label===null)return;
+  }
+  var lvl=/^H([1-6])$/.test(el.tagName)?parseInt(el.tagName[1],10):2;
+  if(!addTocHeading(label,id,lvl))$("status").textContent="هذا العنوان موجود في الفهرس أصلًا أو فارغ.";
+});
 $("fontUp").addEventListener("click",function(){fontScale=Math.min(2.2,fontScale+0.15);applyFont()});
 $("fontDown").addEventListener("click",function(){fontScale=Math.max(0.7,fontScale-0.15);applyFont()});
 $("searchForm").addEventListener("submit",function(ev){
@@ -613,6 +771,7 @@ $("file").addEventListener("change",async function(){
     setProgress(15,"جارٍ فحص الصيغة…");await yieldUI();
     var ext=(f.name.split(".").pop()||"").toLowerCase(),result;
     currentKey="reader:"+f.name+":"+f.size;
+    currentFingerprint=fingerprint(buf,f.size);
     if(ext==="epub")result=await parseEpub(buf,setProgress);
     else if(ext==="docx"){setProgress(40,"جارٍ قراءة مستند وورد…");await yieldUI();result=parseDocx(buf)}
     else if(ext==="txt"){setProgress(40,"جارٍ قراءة النص…");await yieldUI();result=parseTxt(buf)}
@@ -629,7 +788,7 @@ $("file").addEventListener("change",async function(){
   }
 });
 applyFont();
-window.__reader={inflate:inflate,Zip:Zip,parseEpub:parseEpub,parseDocx:parseDocx,parseTxt:parseTxt,render:render,readFileRobust:readFileRobust};
+window.__reader={inflate:inflate,Zip:Zip,parseEpub:parseEpub,parseDocx:parseDocx,parseTxt:parseTxt,render:render,readFileRobust:readFileRobust,headingPatternLevel:headingPatternLevel,addTocHeading:addTocHeading,deleteTocItem:deleteTocItem,regenerateToc:regenerateToc,getToc:function(){return currentToc},setBookKey:function(k,fp){currentKey=k;currentFingerprint=fp||""},version:"1.1"};
 </script>
 </body>
 </html>
