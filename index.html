@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
-  قارئ الكتب الميسّر — الإصدار 1.3
-  الإصدار 1.0: النشر الأول. 1.1: الفهرسة التلقائية. 1.2: حساسية الفهرسة وشريط أدوات ثابت. 1.2.1: نقل تركيز قارئ الشاشة مع رابط الفهرس على الكمبيوتر. 1.3: اختصارات لوحة مفاتيح Shift+Alt بالمفاتيح الفيزيائية.
+  قارئ الكتب الميسّر — الإصدار 1.3.1
+  الإصدار 1.0: النشر الأول. 1.1: الفهرسة التلقائية. 1.2: حساسية الفهرسة وشريط أدوات ثابت. 1.2.1: نقل تركيز قارئ الشاشة مع رابط الفهرس على الكمبيوتر. 1.3: اختصارات لوحة مفاتيح Shift+Alt بالمفاتيح الفيزيائية. 1.3.1: تنبيهات قارئ شاشة مؤكدة وتركيز صحيح مع كل اختصار.
   قاعدة الإصدار: كل تعديل على هذا الملف يرفع رقم الإصدار حتمًا حتى يعرف المستخدم نسخته؛
   ميزة جديدة ترفع الرقم الثاني (1.2 ← 1.3)، وإصلاح خطأ يرفع رقمًا ثالثًا (1.2.1)،
   ويُحدَّث الرقم في هذا التعليق وفي عنوان الصفحة وواجهة القارئ معًا في نفس التعديل.
@@ -10,7 +10,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>قارئ الكتب الميسّر — EPUB وDOCX وTXT — الإصدار 1.3</title>
+<title>قارئ الكتب الميسّر — EPUB وDOCX وTXT — الإصدار 1.3.1</title>
 <style>
 :root{--bg:#fff;--fg:#111;--mut:#555;--acc:#0b5cad;--card:#f4f6f8;--line:#ccd4dc}
 @media(prefers-color-scheme:dark){:root{--bg:#121212;--fg:#f2f2f2;--mut:#bbb;--acc:#6db3f2;--card:#1e1e1e;--line:#444}}
@@ -45,19 +45,21 @@ legend{font-weight:bold;padding:0 6px}
 fieldset label{display:block;margin:6px 0;cursor:pointer}
 #stickyBar{position:sticky;top:0;z-index:50;background:var(--bg);border-bottom:2px solid var(--line);padding:8px 4px;margin:0 -4px}
 #book>*{scroll-margin-top:96px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+#book>*:focus{outline:3px solid var(--acc);outline-offset:2px}
 </style>
 </head>
 <body>
 <header>
 <h1>قارئ الكتب الميسّر</h1>
-<p id="version"><strong>إصدار القارئ: 1.3</strong> — اختصارات لوحة مفاتيح Shift+Alt.</p>
+<p id="version"><strong>إصدار القارئ: 1.3.1</strong> — تنبيهات وتركيز قارئ الشاشة مع الاختصارات.</p>
 <p>افتح كتابًا بصيغة <strong>EPUB</strong> أو <strong>DOCX</strong> أو <strong>TXT</strong> واقرأه بعناوين وفهرس مرتبط، مناسب لقارئ الشاشة.</p>
 <p class="mut">المعالجة تتم على جهازك فقط داخل هذه الصفحة، والملف لا يغادر جهازك ولا يُرفع إلى أي خادم. تعمل الصفحة دون اتصال بالإنترنت.</p>
 </header>
 <main>
 <div id="stickyBar" role="toolbar" aria-label="أدوات ثابتة أثناء القراءة" hidden>
-<button type="button" id="addBmSticky">إضافة علامة مرجعية</button>
-<button type="button" id="addTocSticky" class="secondary">إضافة عنوان للفهرس من الموضع الحالي</button>
+<button type="button" id="addBmSticky" aria-keyshortcuts="Shift+Alt+B">إضافة علامة مرجعية</button>
+<button type="button" id="addTocSticky" aria-keyshortcuts="Shift+Alt+H" class="secondary">إضافة عنوان للفهرس من الموضع الحالي</button>
 </div>
 <section class="card" aria-labelledby="openH">
 <h2 id="openH">فتح كتاب</h2>
@@ -77,21 +79,22 @@ fieldset label{display:block;margin:6px 0;cursor:pointer}
 <progress id="prog" max="100" value="0" aria-label="تقدم معالجة الكتاب"></progress>
 </div>
 <p id="status" role="status" aria-live="polite"></p>
+<div id="srAnnounce" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 <div id="err" role="alert" hidden></div>
 </section>
 <section class="card" id="tools" hidden aria-labelledby="toolsH">
 <h2 id="toolsH">أدوات القراءة</h2>
 <div class="row">
-<button type="button" id="fontUp">تكبير الخط</button>
-<button type="button" id="fontDown" class="secondary">تصغير الخط</button>
-<button type="button" id="addBm">إضافة علامة مرجعية هنا</button>
-<button type="button" id="resume" class="secondary" hidden>العودة لآخر موضع</button>
-<button type="button" id="addToc" class="secondary">إضافة عنوان للفهرس من الموضع الحالي</button>
+<button type="button" id="fontUp" aria-keyshortcuts="Shift+Alt+]">تكبير الخط</button>
+<button type="button" id="fontDown" aria-keyshortcuts="Shift+Alt+[" class="secondary">تصغير الخط</button>
+<button type="button" id="addBm" aria-keyshortcuts="Shift+Alt+B">إضافة علامة مرجعية هنا</button>
+<button type="button" id="resume" aria-keyshortcuts="Shift+Alt+R" class="secondary" hidden>العودة لآخر موضع</button>
+<button type="button" id="addToc" aria-keyshortcuts="Shift+Alt+H" class="secondary">إضافة عنوان للفهرس من الموضع الحالي</button>
 <button type="button" id="regenToc" class="secondary">إعادة توليد الفهرس</button>
 </div>
 <form id="searchForm" class="row" role="search">
 <label for="q">بحث داخل الكتاب</label>
-<input id="q" type="search" autocomplete="off">
+<input id="q" type="search" aria-keyshortcuts="Shift+Alt+F" autocomplete="off">
 <button type="submit">ابحث</button>
 </form>
 <p id="searchInfo" role="status" aria-live="polite"></p>
@@ -778,7 +781,7 @@ function addTocHeading(label,anchor,level){
   currentToc.push({label:label,anchor:anchor,level:level||2});
   currentToc.sort(function(a,b){return anchorOrder(a.anchor)-anchorOrder(b.anchor)});
   saveToc();renderToc();
-  $("status").textContent="أُضيف إلى الفهرس: "+label+". صار فيه "+currentToc.length+" عنوانًا، وحُفظ التعديل لهذا الكتاب.";
+  announce("أُضيف إلى الفهرس: "+label+". صار فيه "+currentToc.length+" عنوانًا، وحُفظ التعديل لهذا الكتاب.");
   return true;
 }
 function regenerateToc(){
@@ -796,7 +799,7 @@ function jumpTo(id){
   try{el.focus({preventScroll:true})}catch(e){el.focus()}
   try{history.replaceState(null,"","#"+id)}catch(e){}
   el.classList.add("flash");setTimeout(function(){el.classList.remove("flash")},1800);
-  currentHeadingId=id;savePos();
+  currentHeadingId=id;savePos();announce("انتقلت إلى: "+cleanText(el.textContent).slice(0,100));
 }
 function savePos(){if(currentKey&&currentHeadingId)store(currentKey+":pos",currentHeadingId)}
 var observer=null;
@@ -826,24 +829,44 @@ function renderBookmarks(){
     li.appendChild(go);li.appendChild(del);ul.appendChild(li);
   });
 }
-function addBookmarkHere(){
+
+function announce(msg){
+  var st=$("status");if(st)st.textContent=msg;
+  var live=$("srAnnounce");if(!live)return;
+  live.textContent="";
+  setTimeout(function(){live.textContent=msg},60);
+}
+function currentEl(){
+  var ae=document.activeElement;
+  if(ae&&ae.id&&$("book").contains(ae))return ae;
+  try{
+    var sel=window.getSelection&&window.getSelection();
+    if(sel&&sel.anchorNode){
+      var n=sel.anchorNode.nodeType===1?sel.anchorNode:sel.anchorNode.parentElement;
+      var blk=n&&n.closest?n.closest("#book > *"):null;
+      if(blk)return blk;
+    }
+  }catch(e){}
   var id=currentBlockId||currentHeadingId;
-  var el=id&&document.getElementById(id);
-  if(!el){$("status").textContent="مرّر إلى الموضع الذي تريد وضع العلامة عنده أولًا.";return}
+  return id?document.getElementById(id):null;
+}
+function addBookmarkHere(){
+  var el=currentEl();
+  if(!el){announce("افتح كتابًا وانتقل إلى الموضع الذي تريد وضع العلامة عنده أولًا.");return}
   var label=cleanText(el.textContent).slice(0,80)||"علامة مرجعية";
   var bms=getBookmarks();
   if(!bms.some(function(b){return b.id===el.id}))bms.push({id:el.id,label:label});
   store(currentKey+":bm",JSON.stringify(bms));renderBookmarks();
-  $("status").textContent="أُضيفت علامة مرجعية عند: "+label;
+  announce("أُضيفت علامة مرجعية عند: "+label);
 }
 $("addBm").addEventListener("click",addBookmarkHere);
 $("addBmSticky").addEventListener("click",addBookmarkHere);
 $("resume").addEventListener("click",function(){var p=store(currentKey+":pos");if(p)jumpTo(p)});
 $("regenToc").addEventListener("click",regenerateToc);
 function addTocFromCurrent(){
-  var id=currentBlockId||currentHeadingId;
-  var el=id&&document.getElementById(id);
-  if(!el){$("status").textContent="مرّر إلى الموضع الذي تريد إضافته عنوانًا في الفهرس أولًا.";return}
+  var el=currentEl();
+  if(!el){announce("افتح كتابًا وانتقل إلى الموضع الذي تريد إضافته عنوانًا في الفهرس أولًا.");return}
+  var id=el.id;
   var def=cleanText(el.textContent).slice(0,80);
   var label=def;
   if(typeof prompt==="function"){
@@ -851,7 +874,9 @@ function addTocFromCurrent(){
     if(label===null)return;
   }
   var lvl=/^H([1-6])$/.test(el.tagName)?parseInt(el.tagName[1],10):2;
-  if(!addTocHeading(label,id,lvl))$("status").textContent="هذا العنوان موجود في الفهرس أصلًا أو فارغ.";
+  if(!addTocHeading(label,id,lvl))announce("هذا العنوان موجود في الفهرس أصلًا أو فارغ.");
+  if(!el.hasAttribute("tabindex"))el.setAttribute("tabindex","-1");
+  try{el.focus({preventScroll:true})}catch(e){el.focus()}
 }
 $("addToc").addEventListener("click",addTocFromCurrent);
 $("addTocSticky").addEventListener("click",addTocFromCurrent);
@@ -877,8 +902,8 @@ document.querySelectorAll('input[name="tocSens"]').forEach(function(r){
   r.addEventListener("change",function(){if(r.checked)setTocSensitivity(r.value,true)});
 });
 setTocSensitivity(tocSensitivity,false);
-$("fontUp").addEventListener("click",function(){fontScale=Math.min(2.2,fontScale+0.15);applyFont()});
-$("fontDown").addEventListener("click",function(){fontScale=Math.max(0.7,fontScale-0.15);applyFont()});
+$("fontUp").addEventListener("click",function(){fontScale=Math.min(2.2,fontScale+0.15);applyFont();announce("كُبّر الخط إلى "+Math.round(fontScale*100)+" بالمئة.")});
+$("fontDown").addEventListener("click",function(){fontScale=Math.max(0.7,fontScale-0.15);applyFont();announce("صُغّر الخط إلى "+Math.round(fontScale*100)+" بالمئة.")});
 /* اختصارات لوحة المفاتيح: Shift+Alt + المفتاح الفيزيائي (e.code) حتى تعمل
    بنفس الموضع على اللوحة العربية والإنجليزية. د على BracketRight وج على BracketLeft في التخطيط العربي. */
 document.addEventListener("keydown",function(ev){
@@ -888,12 +913,16 @@ document.addEventListener("keydown",function(ev){
   var code=ev.code||"";
   function done(){ev.preventDefault();ev.stopPropagation()}
   if(code==="KeyB"){done();addBookmarkHere()}
-  else if(code==="KeyT"){done();var tocH=$("tocH");if(tocH){if(!tocH.hasAttribute("tabindex"))tocH.setAttribute("tabindex","-1");tocH.scrollIntoView({block:"start"});try{tocH.focus({preventScroll:true})}catch(e){tocH.focus()}}}
+  else if(code==="KeyT"){done();var firstLink=document.querySelector("#toc a");if(firstLink){firstLink.scrollIntoView({block:"center"});firstLink.focus();announce("فهرس الكتاب، فيه "+currentToc.length+" عنوانًا. أول عنوان: "+firstLink.textContent)}else announce("لا يوجد فهرس بعد. افتح كتابًا أولًا.")}
   else if(code==="KeyF"){done();var q=$("q");if(q){q.scrollIntoView({block:"center"});q.focus();q.select&&q.select()}}
-  else if(code==="KeyR"){done();var pos=currentKey&&store(currentKey+":pos");if(pos)jumpTo(pos);else $("status").textContent="لا يوجد موضع محفوظ بعد."}
+  else if(code==="KeyR"){done();var pos=currentKey&&store(currentKey+":pos");if(pos)jumpTo(pos);else announce("لا يوجد موضع محفوظ بعد.")}
   else if(code==="KeyH"){done();addTocFromCurrent()}
-  else if(code==="BracketRight"){done();fontScale=Math.min(2.2,fontScale+0.15);applyFont();$("status").textContent="كُبّر الخط."}
-  else if(code==="BracketLeft"){done();fontScale=Math.max(0.7,fontScale-0.15);applyFont();$("status").textContent="صُغّر الخط."}
+  else if(code==="BracketRight"){done();fontScale=Math.min(2.2,fontScale+0.15);applyFont();announce("كُبّر الخط إلى "+Math.round(fontScale*100)+" بالمئة.")}
+  else if(code==="BracketLeft"){done();fontScale=Math.max(0.7,fontScale-0.15);applyFont();announce("صُغّر الخط إلى "+Math.round(fontScale*100)+" بالمئة.")}
+});
+$("book").addEventListener("focusin",function(ev){
+  var blk=ev.target&&ev.target.closest?ev.target.closest("#book > *"):null;
+  if(blk&&blk.id){currentBlockId=blk.id;if(blk.dataset.heading){currentHeadingId=blk.id;savePos()}}
 });
 $("searchForm").addEventListener("submit",function(ev){
   ev.preventDefault();
@@ -939,7 +968,7 @@ $("file").addEventListener("change",async function(){
   }
 });
 applyFont();
-window.__reader={inflate:inflate,Zip:Zip,parseEpub:parseEpub,parseDocx:parseDocx,parseTxt:parseTxt,render:render,readFileRobust:readFileRobust,headingPatternLevel:headingPatternLevel,headingScore:headingScore,isHeadingByScore:isHeadingByScore,setTocSensitivity:setTocSensitivity,getTocSensitivity:function(){return tocSensitivity},reindexCurrent:reindexCurrent,addBookmarkHere:addBookmarkHere,addTocFromCurrent:addTocFromCurrent,setCurrentBuffer:function(buf,ext){currentBuffer=buf;currentExt=ext},addTocHeading:addTocHeading,deleteTocItem:deleteTocItem,regenerateToc:regenerateToc,getToc:function(){return currentToc},setBookKey:function(k,fp){currentKey=k;currentFingerprint=fp||""},version:"1.3"};
+window.__reader={inflate:inflate,Zip:Zip,parseEpub:parseEpub,parseDocx:parseDocx,parseTxt:parseTxt,render:render,readFileRobust:readFileRobust,headingPatternLevel:headingPatternLevel,headingScore:headingScore,isHeadingByScore:isHeadingByScore,setTocSensitivity:setTocSensitivity,getTocSensitivity:function(){return tocSensitivity},reindexCurrent:reindexCurrent,addBookmarkHere:addBookmarkHere,addTocFromCurrent:addTocFromCurrent,setCurrentBuffer:function(buf,ext){currentBuffer=buf;currentExt=ext},addTocHeading:addTocHeading,deleteTocItem:deleteTocItem,regenerateToc:regenerateToc,getToc:function(){return currentToc},setBookKey:function(k,fp){currentKey=k;currentFingerprint=fp||""},version:"1.3.1"};
 </script>
 </body>
 </html>
