@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
-  قارئ الكتب الميسّر — الإصدار 1.3.3
-  الإصدار 1.0: النشر الأول. 1.1: الفهرسة التلقائية. 1.2: حساسية الفهرسة وشريط أدوات ثابت. 1.2.1: نقل تركيز قارئ الشاشة مع رابط الفهرس على الكمبيوتر. 1.3: اختصارات لوحة مفاتيح Shift+Alt بالمفاتيح الفيزيائية. 1.3.1: تنبيهات قارئ شاشة مؤكدة وتركيز صحيح مع كل اختصار. 1.3.2: الاختصارات بـ Ctrl+Alt لأن Shift+Alt يبدّل لغة اللوحة في ويندوز. 1.3.3: الاختصارات بـ Ctrl+Shift بطلب المستخدم، مع بقاء Ctrl+Alt بديلًا لما يحجزه المتصفح.
+  قارئ الكتب الميسّر — الإصدار 1.4
+  الإصدار 1.0: النشر الأول. 1.1: الفهرسة التلقائية. 1.2: حساسية الفهرسة وشريط أدوات ثابت. 1.2.1: نقل تركيز قارئ الشاشة مع رابط الفهرس على الكمبيوتر. 1.3: اختصارات لوحة مفاتيح Shift+Alt بالمفاتيح الفيزيائية. 1.3.1: تنبيهات قارئ شاشة مؤكدة وتركيز صحيح مع كل اختصار. 1.3.2: الاختصارات بـ Ctrl+Alt لأن Shift+Alt يبدّل لغة اللوحة في ويندوز. 1.3.3: الاختصارات بـ Ctrl+Shift بطلب المستخدم، مع بقاء Ctrl+Alt بديلًا لما يحجزه المتصفح. 1.4: فتح الكتاب بالسحب والإفلات أو اللصق أو زر كبير، بدائل عن نافذة اختيار الملف.
   قاعدة الإصدار: كل تعديل على هذا الملف يرفع رقم الإصدار حتمًا حتى يعرف المستخدم نسخته؛
   ميزة جديدة ترفع الرقم الثاني (1.2 ← 1.3)، وإصلاح خطأ يرفع رقمًا ثالثًا (1.2.1)،
   ويُحدَّث الرقم في هذا التعليق وفي عنوان الصفحة وواجهة القارئ معًا في نفس التعديل.
@@ -10,7 +10,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>قارئ الكتب الميسّر — EPUB وDOCX وTXT — الإصدار 1.3.3</title>
+<title>قارئ الكتب الميسّر — EPUB وDOCX وTXT — الإصدار 1.4</title>
 <style>
 :root{--bg:#fff;--fg:#111;--mut:#555;--acc:#0b5cad;--card:#f4f6f8;--line:#ccd4dc}
 @media(prefers-color-scheme:dark){:root{--bg:#121212;--fg:#f2f2f2;--mut:#bbb;--acc:#6db3f2;--card:#1e1e1e;--line:#444}}
@@ -52,7 +52,7 @@ fieldset label{display:block;margin:6px 0;cursor:pointer}
 <body>
 <header>
 <h1>قارئ الكتب الميسّر</h1>
-<p id="version"><strong>إصدار القارئ: 1.3.3</strong> — الاختصارات بـ Ctrl+Shift.</p>
+<p id="version"><strong>إصدار القارئ: 1.4</strong> — فتح الكتاب بالسحب أو اللصق أو الزر.</p>
 <p>افتح كتابًا بصيغة <strong>EPUB</strong> أو <strong>DOCX</strong> أو <strong>TXT</strong> واقرأه بعناوين وفهرس مرتبط، مناسب لقارئ الشاشة.</p>
 <p class="mut">المعالجة تتم على جهازك فقط داخل هذه الصفحة، والملف لا يغادر جهازك ولا يُرفع إلى أي خادم. تعمل الصفحة دون اتصال بالإنترنت.</p>
 </header>
@@ -72,6 +72,8 @@ fieldset label{display:block;margin:6px 0;cursor:pointer}
 <button type="button" id="reindex" class="secondary" hidden>إعادة فهرسة الكتاب الحالي بالإعداد الجديد</button>
 <p id="sensInfo" role="status" aria-live="polite"></p>
 </fieldset>
+<button type="button" id="openBtn">فتح كتاب من الجهاز</button>
+<p class="mut">أو اسحب ملف الكتاب وأفلته في أي مكان في هذه الصفحة، أو انسخ الملف من مستكشف الملفات ثم الصقه هنا بـ Ctrl+V.</p>
 <label for="file">اختر ملف الكتاب من جهازك</label><br>
 <input id="file" type="file" accept=".epub,.docx,.txt,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
 <div id="progWrap" hidden>
@@ -941,8 +943,8 @@ $("searchForm").addEventListener("submit",function(ev){
     li.appendChild(b);ol.appendChild(li);
   });
 });
-$("file").addEventListener("change",async function(){
-  var f=this.files&&this.files[0];if(!f)return;
+async function openFile(f){
+  if(!f)return;
   $("err").hidden=true;$("status").textContent="";
   try{
     setProgress(5,"جارٍ استلام الملف…");await yieldUI();
@@ -965,10 +967,25 @@ $("file").addEventListener("change",async function(){
     var err=$("err");err.hidden=false;
     if(e&&e.readAttempts)showReadGuidance(err,e.readAttempts);
     else err.textContent="تعذّر فتح الكتاب. السبب: "+errMsg(e);
+    announce(err.textContent);
   }
+}
+$("file").addEventListener("change",function(){openFile(this.files&&this.files[0])});
+$("openBtn").addEventListener("click",function(){$("file").click()});
+["dragenter","dragover"].forEach(function(ev){document.addEventListener(ev,function(e){e.preventDefault()})});
+document.addEventListener("drop",function(e){
+  e.preventDefault();
+  var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+  if(f)openFile(f);else announce("لم يصل ملف مع الإفلات. جرّب زر فتح كتاب أو اللصق.");
+});
+document.addEventListener("paste",function(e){
+  var t=e.target,tag=t&&t.tagName;
+  if(tag==="INPUT"||tag==="TEXTAREA"||(t&&t.isContentEditable))return;
+  var f=e.clipboardData&&e.clipboardData.files&&e.clipboardData.files[0];
+  if(f){e.preventDefault();openFile(f)}
 });
 applyFont();
-window.__reader={inflate:inflate,Zip:Zip,parseEpub:parseEpub,parseDocx:parseDocx,parseTxt:parseTxt,render:render,readFileRobust:readFileRobust,headingPatternLevel:headingPatternLevel,headingScore:headingScore,isHeadingByScore:isHeadingByScore,setTocSensitivity:setTocSensitivity,getTocSensitivity:function(){return tocSensitivity},reindexCurrent:reindexCurrent,addBookmarkHere:addBookmarkHere,addTocFromCurrent:addTocFromCurrent,setCurrentBuffer:function(buf,ext){currentBuffer=buf;currentExt=ext},addTocHeading:addTocHeading,deleteTocItem:deleteTocItem,regenerateToc:regenerateToc,getToc:function(){return currentToc},setBookKey:function(k,fp){currentKey=k;currentFingerprint=fp||""},version:"1.3.3"};
+window.__reader={inflate:inflate,Zip:Zip,parseEpub:parseEpub,parseDocx:parseDocx,parseTxt:parseTxt,render:render,readFileRobust:readFileRobust,headingPatternLevel:headingPatternLevel,headingScore:headingScore,isHeadingByScore:isHeadingByScore,setTocSensitivity:setTocSensitivity,getTocSensitivity:function(){return tocSensitivity},reindexCurrent:reindexCurrent,addBookmarkHere:addBookmarkHere,addTocFromCurrent:addTocFromCurrent,setCurrentBuffer:function(buf,ext){currentBuffer=buf;currentExt=ext},addTocHeading:addTocHeading,deleteTocItem:deleteTocItem,regenerateToc:regenerateToc,getToc:function(){return currentToc},setBookKey:function(k,fp){currentKey=k;currentFingerprint=fp||""},version:"1.4"};
 </script>
 </body>
 </html>
