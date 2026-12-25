@@ -1,7 +1,7 @@
 {
   "name": "قارئ الكتب الميسّر",
   "short_name": "قارئ الكتب",
-  "description": "قراءة كتب EPUB وDOCX وDOC وTXT بعناوين وفهرس مرتبط مناسب لقارئ الشاشة",
+  "description": "قراءة كتب PDF وEPUB وDOCX وDOC وTXT بعناوين وفهرس مرتبط مناسب لقارئ الشاشة",
   "lang": "ar",
   "dir": "rtl",
   "start_url": ".",
