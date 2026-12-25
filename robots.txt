@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ahmadsa77.github.io/accessible-book-reader/sitemap.xml
